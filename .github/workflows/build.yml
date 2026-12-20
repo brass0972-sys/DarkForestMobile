@@ -1,0 +1,33 @@
+name: Build APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    container:
+      image: firebelley/godot-export:4.3-stable
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Export game
+        uses: firebelley/godot-export@v6
+        with:
+          godot_executable_download_url: https://downloads.godotengine.org/godot/4.3/stable/Godot_v4.3-stable_linux.x86_64.zip
+          godot_export_templates_download_url: https://downloads.godotengine.org/godot/4.3/stable/Godot_v4.3-stable_export_templates.tpz
+          relative_project_path: ./
+          cache: true
+          archive_output: false
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DarkForest-APK
+          path: builds/*.apk
+          if-no-files-found: error
