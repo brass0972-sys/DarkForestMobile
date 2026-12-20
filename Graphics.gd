@@ -803,3 +803,252 @@ void fragment() {
     for child in get_children():
         if child is MultiMeshInstance3D:
             child.material_override = mat
+# DARK FOREST - OPTIMIZATION 0.2.3
+
+var lod_initialized := false
+var lod_timer := 0.0
+var lod_trees: Array = []
+var distant_pine: ArrayMesh
+
+func _process(delta):
+    if not forest_updated:
+        return
+
+    if not lod_initialized:
+        lod_initialized = true
+        initialize_lod()
+
+    lod_timer -= delta
+
+    if lod_timer <= 0.0:
+        lod_timer = 0.35
+        update_tree_lod()
+
+    hud.text = "DARK FOREST  |  ALPHA 0.2.3\n"
+    hud.text += "Древесина: " + str(wood) + "\n"
+    hud.text += "FPS: " + str(
+        Engine.get_frames_per_second()
+    )
+
+func initialize_lod():
+    distant_pine = build_distant_pine()
+
+    for tree in get_tree().get_nodes_in_group("trees"):
+        for part in tree.get_children():
+            if part is MeshInstance3D:
+                if part.mesh is ArrayMesh:
+                    if pine_models.has(part.mesh):
+                        var original_mesh = part.mesh
+
+                        # Крона располагается ниже
+                        part.scale.y *= 0.80
+
+                        lod_trees.append({
+                            "tree": tree,
+                            "crown": part,
+                            "model": original_mesh
+                        })
+
+    for child in get_children():
+        if child is DirectionalLight3D:
+            child.directional_shadow_max_distance = 28.0
+            child.light_energy = 1.15
+
+    improve_grass_lighting()
+
+func update_tree_lod():
+    if not is_instance_valid(player):
+        return
+
+    var player_pos = player.global_position
+
+    for i in range(lod_trees.size() - 1,-1,-1):
+        var data = lod_trees[i]
+
+        if not is_instance_valid(data["tree"]):
+            lod_trees.remove_at(i)
+            continue
+
+        if not is_instance_valid(data["crown"]):
+            lod_trees.remove_at(i)
+            continue
+
+        var tree = data["tree"]
+        var crown = data["crown"]
+
+        var distance_sq = player_pos.distance_squared_to(
+            tree.global_position
+        )
+
+        if distance_sq > 95.0 * 95.0:
+            for part in tree.get_children():
+                if part is MeshInstance3D:
+                    part.visible = false
+
+        elif distance_sq > 30.0 * 30.0:
+            for part in tree.get_children():
+                if part is MeshInstance3D:
+                    part.visible = true
+
+            if crown.mesh != distant_pine:
+                crown.mesh = distant_pine
+
+            crown.cast_shadow = (
+                GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            )
+
+        else:
+            for part in tree.get_children():
+                if part is MeshInstance3D:
+                    part.visible = true
+
+            if crown.mesh != data["model"]:
+                crown.mesh = data["model"]
+
+            crown.cast_shadow = (
+                GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+            )
+
+func build_distant_pine() -> ArrayMesh:
+    var st = SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+    var random = RandomNumberGenerator.new()
+    random.seed = 7124
+
+    for level in range(8):
+        var t = float(level) / 7.0
+        var y = 2.0 + t * 5.8
+        var radius = lerpf(2.05,0.35,t)
+
+        for j in range(7):
+            var angle = TAU * float(j) / 7.0
+            angle += level * 0.73
+
+            var forward = Vector3(
+                cos(angle),
+                0,
+                sin(angle)
+            )
+
+            var side = Vector3(
+                -sin(angle),
+                0,
+                cos(angle)
+            )
+
+            var origin = Vector3(0,y,0)
+
+            var tip = origin + forward * radius
+            tip.y -= radius * 0.32
+
+            var center = origin.lerp(tip,0.52)
+
+            var left = center - side * radius * 0.44
+            var right = center + side * radius * 0.44
+
+            var top = center + Vector3.UP * 0.42
+
+            var color = Color("#193e28").lerp(
+                Color("#3d6841"),
+                random.randf_range(0.1,0.9)
+            )
+
+            pine_triangle(
+                st,origin,left,top,color,center
+            )
+
+            pine_triangle(
+                st,left,tip,top,color,center
+            )
+
+            pine_triangle(
+                st,tip,right,top,color,center
+            )
+
+            pine_triangle(
+                st,right,origin,top,color,center
+            )
+
+    var result = st.commit()
+
+    var mat = StandardMaterial3D.new()
+    mat.vertex_color_use_as_albedo = true
+    mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+    mat.roughness = 1.0
+
+    result.surface_set_material(0,mat)
+
+    return result
+
+func improve_grass_lighting():
+    var shader = Shader.new()
+
+    shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+
+varying float height_factor;
+varying float variation;
+
+void vertex() {
+    vec3 world = (
+        MODEL_MATRIX * vec4(VERTEX,1.0)
+    ).xyz;
+
+    height_factor = clamp(
+        VERTEX.y / 0.42,
+        0.0,
+        1.0
+    );
+
+    VERTEX.x *= 0.52;
+    VERTEX.z *= 0.52;
+    VERTEX.y *= 0.78;
+
+    float wind = sin(
+        world.x * 0.6 +
+        world.z * 0.4 +
+        TIME * 1.5
+    );
+
+    VERTEX.x += wind * 0.055 * height_factor;
+    VERTEX.z += wind * 0.025 * height_factor;
+
+    variation = 0.5 + 0.5 * sin(
+        world.x * 2.1 +
+        world.z * 1.4
+    );
+}
+
+void fragment() {
+    vec3 bottom = vec3(
+        0.055,
+        0.105,
+        0.025
+    );
+
+    vec3 top = vec3(
+        0.26,
+        0.38,
+        0.085
+    );
+
+    vec3 grass = mix(
+        bottom,
+        top,
+        height_factor
+    );
+
+    ALBEDO = grass * (
+        0.75 + variation * 0.35
+    );
+}
+"""
+
+    var grass_mat = ShaderMaterial.new()
+    grass_mat.shader = shader
+
+    for child in get_children():
+        if child is MultiMeshInstance3D:
+            child.material_override = grass_mat
