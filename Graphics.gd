@@ -380,11 +380,426 @@ func create_grass():
 
     add_child(grass)
 
+# DARK FOREST ALPHA 0.2.2
+
+var pine_models: Array[ArrayMesh] = []
+var forest_rng := RandomNumberGenerator.new()
+var forest_updated := false
+
 func _physics_process(delta):
     super._physics_process(delta)
 
-    hud.text = "DARK FOREST  |  ALPHA 0.2.1\n"
+    if not forest_updated:
+        forest_updated = true
+        upgrade_forest()
+
+    hud.text = "DARK FOREST  |  ALPHA 0.2.2\n"
     hud.text += "Древесина: " + str(wood) + "\n"
     hud.text += "FPS: " + str(
         Engine.get_frames_per_second()
     )
+
+func upgrade_forest():
+    forest_rng.seed = 98241
+
+    for i in range(5):
+        pine_models.append(build_pine(i))
+
+    var bark_mat = create_bark_material()
+
+    for tree in get_tree().get_nodes_in_group("trees"):
+        var trunk_height := 7.0
+
+        for part in tree.get_children():
+            if part is MeshInstance3D:
+                if part.mesh is CylinderMesh:
+                    if part.mesh.top_radius > 0.0:
+                        trunk_height = part.mesh.height
+                        part.material_override = bark_mat
+                    else:
+                        part.queue_free()
+
+        var crown = MeshInstance3D.new()
+
+        var model_id = forest_rng.randi_range(
+            0,
+            pine_models.size() - 1
+        )
+
+        crown.mesh = pine_models[model_id]
+
+        var width = forest_rng.randf_range(0.78,1.22)
+
+        crown.scale = Vector3(
+            width,
+            trunk_height / 7.0,
+            width
+        )
+
+        crown.rotation.y = forest_rng.randf_range(
+            0.0,
+            TAU
+        )
+
+        crown.position.y = 0.0
+        tree.add_child(crown)
+
+    upgrade_grass()
+
+func build_pine(model_id: int) -> ArrayMesh:
+    var st = SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+    var random = RandomNumberGenerator.new()
+    random.seed = 7621 + model_id * 189
+
+    var dark = Color("#143525")
+    var middle = Color("#215238")
+    var bright = Color("#47734a")
+
+    var levels = random.randi_range(9,12)
+
+    for level in range(levels):
+        var t = float(level) / float(levels - 1)
+
+        var y = 2.15 + t * 5.75
+
+        var length_base = lerpf(
+            2.15,
+            0.28,
+            t
+        )
+
+        var branches = random.randi_range(6,9)
+
+        var offset = random.randf_range(0.0,TAU)
+
+        for j in range(branches):
+            var angle = TAU * float(j) / float(branches)
+            angle += offset
+            angle += random.randf_range(-0.16,0.16)
+
+            var forward = Vector3(
+                cos(angle),
+                0,
+                sin(angle)
+            )
+
+            var sideways = Vector3(
+                -sin(angle),
+                0,
+                cos(angle)
+            )
+
+            var length_branch = length_base * random.randf_range(
+                0.75,
+                1.15
+            )
+
+            var origin = Vector3(
+                0,
+                y + random.randf_range(-0.14,0.14),
+                0
+            )
+
+            var tip = origin + forward * length_branch
+
+            tip.y -= length_branch * random.randf_range(
+                0.18,
+                0.42
+            )
+
+            var color = dark.lerp(
+                middle,
+                random.randf_range(0.2,1.0)
+            )
+
+            color = color.lerp(
+                bright,
+                t * 0.45
+            )
+
+            var width = length_branch * 0.25
+
+            pine_branch(
+                st,
+                origin,
+                tip,
+                sideways,
+                width,
+                color
+            )
+
+            for side_sign in [-1.0,1.0]:
+                var start = origin.lerp(tip,0.32)
+
+                var end = origin.lerp(tip,0.78)
+
+                end += sideways * side_sign * length_branch * random.randf_range(
+                    0.28,
+                    0.46
+                )
+
+                end.y -= length_branch * 0.12
+
+                var side_color = color.lightened(
+                    random.randf_range(0.0,0.08)
+                )
+
+                pine_branch(
+                    st,
+                    start,
+                    end,
+                    sideways,
+                    width * 0.58,
+                    side_color
+                )
+
+    # Верхушка дерева
+
+    for i in range(7):
+        var angle = TAU * float(i) / 7.0
+
+        var direction = Vector3(
+            cos(angle),
+            0,
+            sin(angle)
+        )
+
+        var sideways = Vector3(
+            -sin(angle),
+            0,
+            cos(angle)
+        )
+
+        var base = Vector3(0,7.65,0)
+
+        var tip = Vector3(0,8.65,0)
+        tip += direction * 0.12
+
+        pine_branch(
+            st,
+            base + direction * 0.32,
+            tip,
+            sideways,
+            0.18,
+            middle
+        )
+
+    var result = st.commit()
+
+    var mat = StandardMaterial3D.new()
+    mat.vertex_color_use_as_albedo = true
+    mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+    mat.roughness = 0.95
+
+    result.surface_set_material(0,mat)
+
+    return result
+
+func pine_branch(
+    st: SurfaceTool,
+    start: Vector3,
+    tip: Vector3,
+    side: Vector3,
+    width: float,
+    color: Color
+):
+    var center = start.lerp(tip,0.5)
+
+    var left = center - side * width
+    var right = center + side * width
+
+    var top = center + Vector3.UP * width * 0.65
+    var bottom = center - Vector3.UP * width * 0.42
+
+    var upper_color = color.lightened(0.06)
+    var lower_color = color.darkened(0.16)
+
+    pine_triangle(st,start,left,top,upper_color,center)
+    pine_triangle(st,left,tip,top,color,center)
+    pine_triangle(st,tip,right,top,upper_color,center)
+    pine_triangle(st,right,start,top,color,center)
+
+    pine_triangle(st,start,bottom,left,lower_color,center)
+    pine_triangle(st,left,bottom,tip,lower_color,center)
+    pine_triangle(st,tip,bottom,right,lower_color,center)
+    pine_triangle(st,right,bottom,start,lower_color,center)
+
+func pine_triangle(
+    st: SurfaceTool,
+    a: Vector3,
+    b: Vector3,
+    c: Vector3,
+    color: Color,
+    center: Vector3
+):
+    var normal = (c - a).cross(b - a).normalized()
+
+    var middle = (a + b + c) / 3.0
+
+    if normal.dot(middle - center) < 0.0:
+        var temp = b
+        b = c
+        c = temp
+        normal = -normal
+
+    st.set_color(color)
+    st.set_normal(normal)
+    st.add_vertex(a)
+
+    st.set_color(color)
+    st.set_normal(normal)
+    st.add_vertex(b)
+
+    st.set_color(color)
+    st.set_normal(normal)
+    st.add_vertex(c)
+
+func create_bark_material():
+    var shader = Shader.new()
+
+    shader.code = """
+shader_type spatial;
+
+varying vec3 local_pos;
+
+void vertex() {
+    local_pos = VERTEX;
+}
+
+void fragment() {
+    float angle = atan(
+        local_pos.z,
+        local_pos.x
+    );
+
+    float lines = sin(
+        angle * 37.0 +
+        sin(local_pos.y * 3.0) * 0.6
+    );
+
+    float detail = sin(
+        angle * 83.0 +
+        local_pos.y * 1.6
+    );
+
+    float variation =
+        lines * 0.18 +
+        detail * 0.09;
+
+    vec3 dark_bark = vec3(
+        0.075,
+        0.035,
+        0.018
+    );
+
+    vec3 light_bark = vec3(
+        0.24,
+        0.125,
+        0.065
+    );
+
+    ALBEDO = mix(
+        dark_bark,
+        light_bark,
+        clamp(0.48 + variation,0.0,1.0)
+    );
+
+    ROUGHNESS = 0.98;
+}
+"""
+
+    var mat = ShaderMaterial.new()
+    mat.shader = shader
+
+    return mat
+
+func upgrade_grass():
+    var shader = Shader.new()
+
+    shader.code = """
+shader_type spatial;
+render_mode cull_disabled;
+
+varying float blade_height;
+varying float shade;
+
+void vertex() {
+    vec3 world = (
+        MODEL_MATRIX * vec4(VERTEX,1.0)
+    ).xyz;
+
+    blade_height = clamp(
+        VERTEX.y / 0.42,
+        0.0,
+        1.0
+    );
+
+    VERTEX.x *= 0.46;
+    VERTEX.z *= 0.46;
+
+    float wind = sin(
+        world.x * 0.55 +
+        world.z * 0.35 +
+        TIME * 1.7
+    );
+
+    float breeze = cos(
+        world.z * 0.8 +
+        TIME * 1.1
+    );
+
+    VERTEX.x += (
+        wind * 0.07 +
+        breeze * 0.025
+    ) * blade_height;
+
+    VERTEX.z += wind * 0.035 * blade_height;
+
+    shade = 0.5 + 0.5 * sin(
+        world.x * 2.3 +
+        world.z * 1.8
+    );
+}
+
+void fragment() {
+    vec3 root_color = vec3(
+        0.035,
+        0.085,
+        0.018
+    );
+
+    vec3 tip_color = vec3(
+        0.20,
+        0.32,
+        0.065
+    );
+
+    vec3 grass_color = mix(
+        root_color,
+        tip_color,
+        blade_height
+    );
+
+    ALBEDO = grass_color * (
+        0.8 + shade * 0.3
+    );
+
+    NORMAL = normalize(
+        (VIEW_MATRIX * vec4(
+            0.0,1.0,0.0,0.0
+        )).xyz
+    );
+
+    ROUGHNESS = 1.0;
+    SPECULAR = 0.1;
+}
+"""
+
+    var mat = ShaderMaterial.new()
+    mat.shader = shader
+
+    for child in get_children():
+        if child is MultiMeshInstance3D:
+            child.material_override = mat
