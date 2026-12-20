@@ -1052,3 +1052,297 @@ void fragment() {
     for child in get_children():
         if child is MultiMeshInstance3D:
             child.material_override = grass_mat
+# DARK FOREST ALPHA 0.3
+# AXE AND TREE FALLING
+
+var axe_root: Node3D
+var axe_busy := false
+var axe_hint: Label
+var axe_rest := Vector3(0.33,-0.29,-0.58)
+var axe_rotation := Vector3(-12,0,-14)
+var hint_timer := 0.0
+
+func create_ui():
+    super.create_ui()
+
+    create_axe()
+
+    axe_hint = Label.new()
+    axe_hint.text = ""
+    axe_hint.add_theme_font_size_override(
+        "font_size",23
+    )
+
+    axe_hint.add_theme_color_override(
+        "font_color",
+        Color("#ffe5ad")
+    )
+
+    axe_hint.add_theme_constant_override(
+        "outline_size",5
+    )
+
+    axe_hint.add_theme_color_override(
+        "font_outline_color",
+        Color.BLACK
+    )
+
+    var screen = get_viewport().get_visible_rect().size
+
+    axe_hint.size = Vector2(500,50)
+
+    axe_hint.position = Vector2(
+        screen.x / 2.0 - 250,
+        screen.y / 2.0 + 45
+    )
+
+    axe_hint.horizontal_alignment = (
+        HORIZONTAL_ALIGNMENT_CENTER
+    )
+
+    axe_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+    hud.get_parent().add_child(axe_hint)
+
+    var timer = Timer.new()
+    timer.wait_time = 0.1
+    timer.timeout.connect(update_axe_hint)
+    add_child(timer)
+    timer.start()
+
+func axe_material(
+    color: Color,
+    metal: float = 0.0,
+    rough: float = 0.8
+):
+    var mat = StandardMaterial3D.new()
+
+    mat.albedo_color = color
+    mat.metallic = metal
+    mat.roughness = rough
+
+    return mat
+
+func axe_box(
+    parent: Node3D,
+    dimensions: Vector3,
+    pos: Vector3,
+    mat: Material
+):
+    var visual = MeshInstance3D.new()
+    var box = BoxMesh.new()
+
+    box.size = dimensions
+
+    visual.mesh = box
+    visual.position = pos
+    visual.material_override = mat
+
+    visual.cast_shadow = (
+        GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    )
+
+    parent.add_child(visual)
+
+    return visual
+
+func create_axe():
+    axe_root = Node3D.new()
+    axe_root.name = "SurvivalAxe"
+
+    camera.add_child(axe_root)
+
+    axe_root.position = axe_rest
+    axe_root.rotation_degrees = axe_rotation
+
+    var handle_mat = axe_material(
+        Color("#90562e")
+    )
+
+    var metal_mat = axe_material(
+        Color("#697681"),
+        0.68,
+        0.38
+    )
+
+    var edge_mat = axe_material(
+        Color("#c4d0d8"),
+        0.76,
+        0.25
+    )
+
+    var grip_mat = axe_material(
+        Color("#30241e")
+    )
+
+    var sleeve_mat = axe_material(
+        Color("#354437")
+    )
+
+    var glove_mat = axe_material(
+        Color("#49382c")
+    )
+
+    # Wooden handle
+
+    var handle = MeshInstance3D.new()
+    var cylinder = CylinderMesh.new()
+
+    cylinder.top_radius = 0.019
+    cylinder.bottom_radius = 0.025
+    cylinder.height = 0.65
+    cylinder.radial_segments = 12
+
+    handle.mesh = cylinder
+    handle.position = Vector3(0,0.14,0)
+    handle.material_override = handle_mat
+
+    handle.cast_shadow = (
+        GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    )
+
+    axe_root.add_child(handle)
+
+    # Handle grip
+
+    axe_box(
+        axe_root,
+        Vector3(0.052,0.19,0.052),
+        Vector3(0,-0.045,0),
+        grip_mat
+    )
+
+    # Steel axe head
+
+    axe_box(
+        axe_root,
+        Vector3(0.085,0.105,0.09),
+        Vector3(0,0.39,0),
+        metal_mat
+    )
+
+    var blade = axe_box(
+        axe_root,
+        Vector3(0.16,0.12,0.052),
+        Vector3(-0.105,0.385,0),
+        metal_mat
+    )
+
+    blade.rotation_degrees.z = 5.0
+
+    # Cutting edge
+
+    var edge = axe_box(
+        axe_root,
+        Vector3(0.03,0.155,0.018),
+        Vector3(-0.19,0.392,0),
+        edge_mat
+    )
+
+    edge.rotation_degrees.z = 5.0
+
+    # Metal rear
+
+    axe_box(
+        axe_root,
+        Vector3(0.075,0.085,0.075),
+        Vector3(0.063,0.39,0),
+        metal_mat
+    )
+
+    # Glove
+
+    axe_box(
+        axe_root,
+        Vector3(0.095,0.105,0.105),
+        Vector3(0.015,-0.015,0.015),
+        glove_mat
+    )
+
+    # Fingers
+
+    for i in range(4):
+        axe_box(
+            axe_root,
+            Vector3(0.065,0.018,0.038),
+            Vector3(
+                -0.018,
+                0.022 - i * 0.023,
+                -0.027
+            ),
+            glove_mat
+        )
+
+    # Thumb
+
+    var thumb = axe_box(
+        axe_root,
+        Vector3(0.035,0.065,0.045),
+        Vector3(-0.034,0.015,0.025),
+        glove_mat
+    )
+
+    thumb.rotation_degrees.z = -24.0
+
+    # Sleeve
+
+    var sleeve = axe_box(
+        axe_root,
+        Vector3(0.13,0.145,0.4),
+        Vector3(0.075,-0.105,0.215),
+        sleeve_mat
+    )
+
+    sleeve.rotation_degrees.x = 22.0
+    sleeve.rotation_degrees.y = 12.0
+
+func update_axe_hint():
+    if hint_timer > 0.0:
+        hint_timer -= 0.1
+        return
+
+    if not is_instance_valid(ray):
+        return
+
+    if ray.is_colliding():
+        var target = ray.get_collider()
+
+        if target and target.is_in_group("trees"):
+            var hp = int(target.get_meta("hp"))
+
+            axe_hint.text = (
+                "ДЕРЕВО | Осталось ударов: "
+                + str(hp)
+            )
+
+            return
+
+    axe_hint.text = ""
+
+func chop_tree():
+    if axe_busy:
+        return
+
+    if not is_instance_valid(axe_root):
+        return
+
+    axe_busy = true
+
+    var swing = create_tween()
+
+    swing.set_trans(Tween.TRANS_QUAD)
+    swing.set_ease(Tween.EASE_OUT)
+
+    # Raise axe
+
+    swing.tween_property(
+        axe_root,
+        "rotation_degrees",
+        Vector3(24,12,-32),
+        0.16
+    )
+
+    swing.parallel().tween_property(
+        axe_root,
+        "position",
+        Vector3(0.39,-0.19,-0.48),
