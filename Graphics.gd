@@ -1345,4 +1345,210 @@ func chop_tree():
     swing.parallel().tween_property(
         axe_root,
         "position",
-        Vector3(0.39,-0.19,-0.48),
+        Vector3(0.39,-0.19,-0.48),        0.16
+    )
+
+    # Strike
+
+    swing.tween_property(
+        axe_root,
+        "rotation_degrees",
+        Vector3(-64,-12,16),
+        0.13
+    )
+
+    swing.parallel().tween_property(
+        axe_root,
+        "position",
+        Vector3(0.17,-0.21,-0.72),
+        0.13
+    )
+
+    swing.tween_callback(apply_axe_hit)
+
+    # Return axe
+
+    swing.tween_property(
+        axe_root,
+        "rotation_degrees",
+        axe_rotation,
+        0.23
+    )
+
+    swing.parallel().tween_property(
+        axe_root,
+        "position",
+        axe_rest,
+        0.23
+    )
+
+    swing.tween_callback(finish_axe_swing)
+
+func finish_axe_swing():
+    axe_busy = false
+
+func apply_axe_hit():
+    ray.force_raycast_update()
+
+    if not ray.is_colliding():
+        return
+
+    var target = ray.get_collider()
+
+    if not target:
+        return
+
+    if not target.is_in_group("trees"):
+        return
+
+    var hit_point = ray.get_collision_point()
+
+    create_wood_chips(hit_point)
+
+    var hp = int(target.get_meta("hp"))
+    hp -= 1
+
+    target.set_meta("hp",hp)
+
+    if hp <= 0:
+        wood += 4
+
+        axe_hint.text = "+4 ДРЕВЕСИНЫ"
+        hint_timer = 1.5
+
+        fall_tree(target)
+
+    else:
+        axe_hint.text = (
+            "ДЕРЕВО | Осталось ударов: "
+            + str(hp)
+        )
+
+func create_wood_chips(point: Vector3):
+    var chip_mat = axe_material(
+        Color("#c49155")
+    )
+
+    var chip_mesh = BoxMesh.new()
+
+    chip_mesh.size = Vector3(
+        0.023,
+        0.055,
+        0.014
+    )
+
+    for i in range(10):
+        var chip = MeshInstance3D.new()
+
+        chip.mesh = chip_mesh
+        chip.material_override = chip_mat
+
+        chip.cast_shadow = (
+            GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        )
+
+        add_child(chip)
+
+        chip.global_position = point
+
+        chip.rotation = Vector3(
+            randf() * TAU,
+            randf() * TAU,
+            randf() * TAU
+        )
+
+        var offset = Vector3(
+            randf_range(-0.48,0.48),
+            randf_range(0.12,0.45),
+            randf_range(-0.48,0.48)
+        )
+
+        var animation = create_tween()
+
+        animation.tween_property(
+            chip,
+            "global_position",
+            point + offset,
+            0.18
+        )
+
+        animation.parallel().tween_property(
+            chip,
+            "rotation",
+            chip.rotation + Vector3(3,4,2),
+            0.18
+        )
+
+        var end_point = point + offset * 1.5
+        end_point.y -= 0.85
+
+        animation.tween_property(
+            chip,
+            "global_position",
+            end_point,
+            0.32
+        )
+
+        animation.parallel().tween_property(
+            chip,
+            "scale",
+            Vector3.ZERO,
+            0.32
+        )
+
+        animation.tween_callback(chip.queue_free)
+
+func fall_tree(tree: StaticBody3D):
+    tree.remove_from_group("trees")
+
+    for part in tree.get_children():
+        if part is CollisionShape3D:
+            part.set_deferred("disabled",true)
+
+    var direction = (
+        tree.global_position -
+        player.global_position
+    )
+
+    direction.y = 0.0
+
+    if direction.length() < 0.01:
+        direction = Vector3.FORWARD
+
+    direction = direction.normalized()
+
+    var axis = Vector3.UP.cross(
+        direction
+    ).normalized()
+
+    var fall_rotation = Quaternion(
+        axis,
+        deg_to_rad(88.0)
+    )
+
+    var tree_pos = tree.position
+
+    var animation = create_tween()
+
+    animation.set_trans(Tween.TRANS_QUAD)
+    animation.set_ease(Tween.EASE_IN)
+
+    animation.tween_property(
+        tree,
+        "quaternion",
+        fall_rotation,
+        1.65
+    )
+
+    animation.tween_interval(0.65)
+
+    animation.tween_property(
+        tree,
+        "position",
+        tree_pos + Vector3(0,-4,0),
+        1.4
+    )
+
+    animation.tween_callback(tree.queue_free)
+
+# END OF ALPHA 0.3
