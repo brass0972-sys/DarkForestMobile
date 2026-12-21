@@ -160,6 +160,10 @@ jobs:
 
           print("TEXTURES READY")
           PY
+          - name: Import project
+        run: godot --headless --verbose --import
+
+      - name: Export Debug APK
         run: |
           godot --headless --verbose --import
 
