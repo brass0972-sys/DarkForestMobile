@@ -126,8 +126,37 @@ jobs:
 
           echo "TEXTURES READY"
 
-      - name: Import project
+            - name: Import project
         run: |
           set -eo pipefail
+          godot --headless --verbose --import 2>&1 | tee /tmp/import.log
 
-          godot 
+          if grep -q "SCRIPT ERROR" /tmp/import.log; then
+            grep -A 3 "SCRIPT ERROR" /tmp/import.log
+            exit 1
+          fi
+
+          echo "IMPORT READY"
+
+      - name: Export Debug APK
+        run: |
+          set -eo pipefail
+          godot --headless --verbose --export-debug "Android" "$GITHUB_WORKSPACE/builds/DarkForest.apk" 2>&1 | tee /tmp/export.log
+
+          if grep -q "SCRIPT ERROR" /tmp/export.log; then
+            exit 1
+          fi
+
+      - name: Verify APK
+        run: |
+          test -s builds/DarkForest.apk
+          ls -lh builds/DarkForest.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DarkForest-APK
+          path: builds/DarkForest.apk
+          if-no-files-found: error
+
+# END BUILD 0.5.2
