@@ -92,7 +92,66 @@ jobs:
           export/android/debug_keystore_user = "androiddebugkey"
           export/android/debug_keystore_pass = "android"
           EOF 
+
           
+      - name: Prepare textures
+        run: |
+          set -eu
+          mkdir -p textures
+
+          extract_texture() {
+            archive="${1}_1K-JPG.zip"
+            target="$2"
+
+            echo "Processing $archive"
+
+            unzip -p "$archive" '*_Color.jpg' > "textures/$target.jpg"
+
+            test -s "textures/$target.jpg"
+
+            if unzip -Z1 "$archive" | grep -q '_NormalGL.jpg$'; then
+              unzip -p "$archive" '*_NormalGL.jpg' > "textures/${target}_normal.jpg"
+            fi
+
+            rm "$archive"
+          }
+
+          extract_texture Ground037 ground
+          extract_texture Grass001 grass
+          extract_texture Bark001 bark
+          extract_texture Rock030 rock
+
+          ls -lh textures
+
+          echo "TEXTURES READY"
+
+      - name: Import project
+        run: |
+          set -eo pipefail
+          godot --headless --verbose --import 2>&1 | tee /tmp/import.log
+
+          if grep -q "SCRIPT ERROR" /tmp/import.log; then
+            echo "GDScript error detected"
+            exit 1
+          fi
+
+      - name: Export Debug APK
+        run: |
+          godot --headless --verbose --export-debug "Android" "$GITHUB_WORKSPACE/builds/DarkForest.apk"
+
+      - name: Verify APK
+        run: |
+          test -s builds/DarkForest.apk
+          ls -lh builds/DarkForest.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DarkForest-APK
+          path: builds/DarkForest.apk
+          if-no-files-found: error
+
+# END OF BUILD ALPHA 0.5.2
 
        - name: Prepare realistic textures
         run: |
