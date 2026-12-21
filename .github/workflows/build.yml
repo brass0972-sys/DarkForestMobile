@@ -91,10 +91,8 @@ jobs:
           export/android/debug_keystore = "$HOME/.android/debug.keystore"
           export/android/debug_keystore_user = "androiddebugkey"
           export/android/debug_keystore_pass = "android"
-          EOF
-
-      - name: Create builds folder
-        run: mkdir -p builds
+          EOF 
+          
 
        - name: Prepare realistic textures
         run: |
