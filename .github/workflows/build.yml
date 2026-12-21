@@ -126,7 +126,7 @@ jobs:
 
           echo "TEXTURES READY"
 
-            - name: Import project
+      - name: Import project
         run: |
           set -eo pipefail
           godot --headless --verbose --import 2>&1 | tee /tmp/import.log
