@@ -96,7 +96,70 @@ jobs:
       - name: Create builds folder
         run: mkdir -p builds
 
-      - name: Import project
+      - name: Import project       - name: Prepare realistic textures
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile
+
+          textures = {
+              "Ground037": "ground",
+              "Grass001": "grass",
+              "Bark001": "bark",
+              "Rock030": "rock"
+          }
+
+          output = Path("textures")
+          output.mkdir(exist_ok=True)
+
+          for asset, name in textures.items():
+              archive = Path(asset + "_1K-JPG.zip")
+
+              if not archive.exists():
+                  raise SystemExit(
+                      "Missing archive: " + str(archive)
+                  )
+
+              print("Opening:", archive)
+
+              with zipfile.ZipFile(archive) as z:
+                  files = z.namelist()
+
+                  for suffix, target in [
+                      ("_color.jpg", name + ".jpg"),
+                      ("_normalgl.jpg", name + "_normal.jpg")
+                  ]:
+                      found = [
+                          f for f in files
+                          if f.lower().endswith(suffix)
+                      ]
+
+                      if not found:
+                          if suffix == "_color.jpg":
+                              print(files)
+                              raise SystemExit(
+                                  "Color texture missing: " + asset
+                              )
+
+                          print("No normal map:", asset)
+                          continue
+
+                      data = z.read(found[0])
+
+                      destination = output / target
+                      destination.write_bytes(data)
+
+                      print(
+                          "Created:",
+                          destination,
+                          len(data),
+                          "bytes"
+                      )
+
+              archive.unlink()
+
+          print("TEXTURES READY")
+          PY
         run: |
           godot --headless --verbose --import
 
