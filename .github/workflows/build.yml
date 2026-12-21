@@ -96,7 +96,7 @@ jobs:
       - name: Create builds folder
         run: mkdir -p builds
 
-      - name: Import project       - name: Prepare realistic textures
+       - name: Prepare realistic textures
         run: |
           python3 - <<'PY'
           from pathlib import Path
